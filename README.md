@@ -1,37 +1,76 @@
-# `shell-core`
+<div align="center">
 
-A modular Bash Anti-Corruption Layer (ACL) library providing portable, fallback-driven primitives for scripting across heterogeneous Linux and minimal container environments.
+# shell-core
+
+**Write Bash once. Run it everywhere<br><em>(without praying `curl`, `stat`, or `ps` survived the container diet).</em>**
+
+[![Bash](https://img.shields.io/badge/Bash-4.0%2B-4EAA25?style=flat-square&logo=gnubash&logoColor=white)](#requirements)
+[![Dependencies](https://img.shields.io/badge/Dependencies-Zero-0A7EA4?style=flat-square)](#overview)
+[![Targets](https://img.shields.io/badge/Targets-GNU%20%7C%20BSD-555555?style=flat-square)](#why-shell-core)
+[![License](https://img.shields.io/badge/License-MIT-blue?style=flat-square)](./LICENSE)
+
+[Overview](#overview) • [Why shell-core?](#why-shell-core) • [Modules](#modules) • [Quick Start](#quick-start) • [Command Line](#dynamic-help-cli) • [Examples](#examples)
+
+</div>
 
 ## Overview
 
-`shell-core` isolates shell scripts from environment inconsistencies—such as missing GNU coreutils, BSD vs. GNU flag differences, stripped containers, or restricted `PATH` configurations—by wrapping common operations behind consistent, multi-tier fallback interfaces.
+shell-core isolates shell scripts from environment inconsistencies—such as missing GNU coreutils, BSD vs. GNU flag differences, stripped containers, or restricted `PATH` configurations—by wrapping common operations behind consistent, multi-tier fallback interfaces.
 
-### Design Principles
+## Why shell-core?
 
-- **Single Responsibility (SRP):** Each module focuses on a distinct operational domain (`encoding`, `archive`, `storage`, `network`, etc.).
-- **Load-Order Independent:** Modules include load guards and avoid hardcoded entrypoint dependencies, making them ready for dynamic loading or isolated sourcing.
-- **Graceful Fallbacks:** Functions automatically cascade across available system runtimes (e.g., `curl` → `wget` → `python3`, or `ss` → `netstat` → `lsof`, or `ps` → `/proc`).
-- **Safe Defaults:** Built-in protections against path traversal, catastrophic `rm` targets, partial artifacts, and shell injection.
+Every Bash script starts out happy on your laptop. Then it meets production:
+
+```text
+# On your Ubuntu workstation:
+$ ./deploy.sh
+[OK] Everything works!
+
+# On a teammate's macOS:
+stat: illegal option -- c
+base64: invalid option -- 'd'
+
+# On an Alpine CI runner:
+curl: command not found
+column: command not found
+
+# Inside a stripped-down Kubernetes pod:
+whoami: not found
+ps: not found
+```
+
+Suddenly your 20-line helper script has 90 lines of `if command -v curl; then ... elif command -v wget; then ...` copy-pasted across three repositories, and you are debugging GNU vs. BSD flags at 2 AM.
+
+**shell-core ends the Bash portability tax.** It is a modular, zero-dependency standard library that acts as an **Anti-Corruption Layer (ACL)** between your scripts and whatever half-empty toolbox the host happens to ship.
+
+Call one consistent function — `fetch_url`, `hash_value`, `get_current_user`, `archive_dir`, `list_processes` — and shell-core silently cascades through available runtimes (`curl` → `wget` → `python3`, `ss` → `netstat` → `lsof`, `ps` → `/proc`, `column` → pure `awk`) to give you the same predictable behavior everywhere.
+
+## Design Principles
+
+- **Single Responsibility (SRP):** Each module focuses on one operational domain (`encoding`, `archive`, `storage`, `network`, etc.).
+- **Load-Order Independent:** Every module includes load guards and avoids hardcoded entrypoint assumptions, supporting both dynamic loading and isolated sourcing.
+- **Automatic Multi-Tier Fallbacks:** Functions degrade gracefully across GNU, BSD, BusyBox, `awk`, `/proc`, `openssl`, `python3`, and `perl`.
+- **Safe Defaults:** Built-in safeguards against Tar Slip path traversal, catastrophic `rm` targets (`/`, `.`, `..`), partial download artifacts, and shell injection.
 
 ## Modules
 
-| Module     | Responsibility                      | Public Functions                                                     |
-| :--------- | :---------------------------------- | :------------------------------------------------------------------- |
-| `core`     | Capability discovery & base I/O     | `have`, `err`                                                        |
-| `encoding` | Base64 & cryptographic digests      | `encode_b64`, `decode_b64`, `hash_value`                             |
-| `archive`  | Gzip streams & tar archiving        | `compress_gzip`, `decompress_gzip`, `archive_dir`, `extract_archive` |
-| `storage`  | Ephemeral workspaces & cleanup      | `mktemp_dir`, `store_file`, `remove_file`                            |
-| `exec`     | Shell & binary invocation           | `execute_source`, `execute_binary`                                   |
-| `network`  | HTTP transfer, TCP probing & subnet | `fetch_url`, `probe_tcp`, `get_local_subnet`                         |
-| `system`   | Identity, processes & sockets       | `get_current_user`, `list_processes`, `list_sockets`                 |
-| `fs`       | Safe traversal & permissions        | `run_safe_find`, `list_perms`, `format_perms`                        |
-| `format`   | Column alignment & headers          | `column` (polyfill), `label`                                         |
+| Module                        | Responsibility                      | Public Utilities                                                     |
+| :---------------------------- | :---------------------------------- | :------------------------------------------------------------------- |
+| [`core`](lib/core.sh)         | Capability discovery & base I/O     | `have`, `err`                                                        |
+| [`encoding`](lib/encoding.sh) | Base64 & cryptographic digests      | `encode_b64`, `decode_b64`, `hash_value`                             |
+| [`archive`](lib/archive.sh)   | Gzip streams & tar archiving        | `compress_gzip`, `decompress_gzip`, `archive_dir`, `extract_archive` |
+| [`storage`](lib/storage.sh)   | Ephemeral workspaces & cleanup      | `mktemp_dir`, `store_file`, `remove_file`                            |
+| [`exec`](lib/exec.sh)         | Shell & binary invocation           | `execute_source`, `execute_binary`                                   |
+| [`network`](lib/network.sh)   | HTTP transfer, TCP probing & subnet | `fetch_url`, `probe_tcp`, `get_local_subnet`                         |
+| [`system`](lib/system.sh)     | Identity, processes & sockets       | `get_current_user`, `list_processes`, `list_sockets`                 |
+| [`fs`](lib/fs.sh)             | Safe traversal & permissions        | `run_safe_find`, `list_perms`, `format_perms`                        |
+| [`format`](lib/format.sh)     | Column alignment & headers          | `column` , `label`                                                   |
 
 ## Usage
 
-### Loading Modules
+### Quick Start
 
-Choose the loading strategy that best fits your script or framework:
+Choose the loading strategy that best fits your script or workflow:
 
 ```bash
 # 1. Recommended: load all modules via the entrypoint (also exposes the `shell-core` help CLI)
@@ -50,9 +89,9 @@ source ./lib/network.sh
 
 > **Tip:** Every module has an include guard, so sourcing the same file multiple times in a session is a safe no-op.
 
-### Dynamic Help CLI
+### Command Line
 
-When initialized via `shell-core.sh` (or invoked directly as `./shell-core.sh`), `shell-core` inspects module comments at runtime to provide live documentation:
+When initialized via `shell-core.sh` (or invoked directly as `./shell-core.sh`), `shell-core` parses module comments at runtime to provide live documentation:
 
 ```bash
 shell-core list                # List all public functions and variables grouped by module
@@ -62,6 +101,15 @@ shell-core search gzip         # Search symbol names and descriptions
 ```
 
 ## Examples
+
+Every public utility includes a standalone, runnable script under `examples/<module>/<utility>.sh`:
+
+```bash
+# Run any example directly
+bash examples/encoding/hash_value.sh
+bash examples/fs/format_perms.sh
+bash examples/archive/extract_archive.sh
+```
 
 ### Examples Directory
 
@@ -77,57 +125,6 @@ shell-core search gzip         # Search symbol names and descriptions
 | `fs`       | [`run_safe_find.sh`](examples/fs/run_safe_find.sh), [`list_perms.sh`](examples/fs/list_perms.sh), [`format_perms.sh`](examples/fs/format_perms.sh)                                                                                     |
 | `format`   | [`column.sh`](examples/format/column.sh), [`label.sh`](examples/format/label.sh)                                                                                                                                                       |
 
-### Identity & Safe Filesystem Inspection
-
-```bash
-# Resolve the current effective user even without coreutils or /etc/passwd entries
-printf 'Running as: %s\n' "$(get_current_user)"
-
-# Find config files while automatically pruning /proc, /sys, /dev, /run, and /snap,
-# then format permissions into an aligned table with a conditional section header
-run_safe_find /etc -name '*.conf' \
-    | format_perms \
-    | column -t -s ';' \
-    | label "Config Files"
-```
-
-### Encoding & Cryptographic Hashing
-
-```bash
-# Accepts either a positional argument or piped stdin
-encoded="$(encode_b64 "hello world")"
-printf '%s' "$encoded" | decode_b64
-
-# Compute digests across GNU coreutils, shasum, OpenSSL, or Python
-hash_value -a sha256 "hello world"
-printf 'hello world' | hash_value -a md5
-```
-
-### Networking & Reachability Probing
-
-```bash
-# Fetch remote content with custom headers and timeout (supports repeated -H flags)
-fetch_url \
-    -H "Accept: application/json" \
-    -H "User-Agent: shell-core" \
-    -t 5 \
-    "https://api.example.com/status"
-
-# Check TCP port connectivity and discover the primary local /24 subnet
-if probe_tcp 127.0.0.1 8080 2; then
-    printf 'Local service is reachable on subnet %s.0/24\n' "$(get_local_subnet)"
-fi
-```
-
-### Ephemeral Workspaces & Streaming Archives
-
-```bash
-# Create an isolated 0700 workspace, stream-archive a directory into it, and clean up safely
-workdir="$(mktemp_dir "backup")"
-archive_dir /etc/nginx | extract_archive "-" "$workdir"
-remove_file "$workdir"
-```
-
 ### Debugging
 
 Internal helper errors are silenced by default. Enable diagnostic messages on `stderr` by setting:
@@ -138,5 +135,5 @@ ACL_DEBUG=1
 
 ## Requirements
 
-- **Bash 4.0+**
+- Bash 4.0+
 - No hard external binary dependencies; features degrade gracefully using available POSIX utilities, `awk`, `/proc`, `openssl`, `python3`, or `perl`.
