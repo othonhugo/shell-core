@@ -1,0 +1,106 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    name: Syntax, ShellCheck & CLI Smoke
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Discover library directory
+        id: discover
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -d "lib" ]; then
+            echo "lib_dir=lib" >> "$GITHUB_OUTPUT"
+          elif [ -d "acl" ]; then
+            echo "lib_dir=acl" >> "$GITHUB_OUTPUT"
+          else
+            echo "::error::Could not find lib/ or acl/ directory"
+            exit 1
+          fi
+
+      - name: Check Bash syntax (bash -n)
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          files=(shell-core.sh "${{ steps.discover.outputs.lib_dir }}"/*.sh)
+          for f in "${files[@]}"; do
+            bash -n "$f"
+          done
+          printf 'Syntax OK (%d files)\n' "${#files[@]}"
+
+      - name: Run ShellCheck
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          files=(shell-core.sh "${{ steps.discover.outputs.lib_dir }}"/*.sh)
+          shellcheck -S warning "${files[@]}"
+
+      - name: Smoke-test shell-core CLI and sourcing
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash ./shell-core.sh --version
+          bash ./shell-core.sh modules
+          bash ./shell-core.sh list
+          bash ./shell-core.sh help get_current_user
+          bash -c 'source ./shell-core.sh && have awk && [ -n "$(get_current_user)" ]'
+
+  smoke-matrix:
+    name: Smoke Tests (${{ matrix.name }})
+    runs-on: ubuntu-latest
+    needs: lint
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Ubuntu 24.04 (GNU)
+            image: ubuntu:24.04
+            setup: ":"
+          - name: Debian Bookworm Slim (Minimal GNU)
+            image: debian:bookworm-slim
+            setup: ":"
+          - name: Alpine 3.20 (BusyBox / musl)
+            image: alpine:3.20
+            setup: "apk add --no-cache bash >/dev/null"
+    container:
+      image: ${{ matrix.image }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Prepare container runtime
+        shell: sh
+        run: ${{ matrix.setup }}
+
+      - name: Verify sourcing, CLI, and core ACLs
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash ./shell-core.sh list >/dev/null
+          bash -c '
+            set -euo pipefail
+            source ./shell-core.sh
+            [ -n "$(get_current_user)" ]
+            encoded="$(encode_b64 "shell-core")"
+            [ "$(printf "%s" "$encoded" | decode_b64)" = "shell-core" ]
+            [ -n "$(hash_value -a sha256 "shell-core")" ]
+          '
