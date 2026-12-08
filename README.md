@@ -15,17 +15,17 @@ A modular Bash Anti-Corruption Layer (ACL) library providing portable, fallback-
 
 ## Modules
 
-| Module              | Responsibility                      | Public Functions                                                     |
-| :------------------ | :---------------------------------- | :------------------------------------------------------------------- |
-| `lib/core.sh`       | Capability discovery & base I/O     | `have`, `err`                                                        |
-| `lib/encoding.sh`   | Base64 & cryptographic digests      | `encode_b64`, `decode_b64`, `hash_value`                             |
-| `lib/archive.sh`    | Gzip streams & tar archiving        | `compress_gzip`, `decompress_gzip`, `archive_dir`, `extract_archive` |
-| `lib/storage.sh`    | Ephemeral workspaces & cleanup      | `mktemp_dir`, `store_file`, `remove_file`                            |
-| `lib/exec.sh`       | Shell & binary invocation           | `execute_source`, `execute_binary`                                   |
-| `lib/network.sh`    | HTTP transfer, TCP probing & subnet | `fetch_url`, `probe_tcp`, `get_local_subnet`                         |
-| `lib/system.sh`     | Identity, processes & sockets       | `get_current_user`, `list_processes`, `list_sockets`                 |
-| `lib/filesystem.sh` | Safe traversal & permissions        | `run_safe_find`, `list_perms`, `format_perms`                        |
-| `lib/format.sh`     | Column alignment & headers          | `column` (polyfill), `label`                                         |
+| Module     | Responsibility                      | Public Functions                                                     |
+| :--------- | :---------------------------------- | :------------------------------------------------------------------- |
+| `core`     | Capability discovery & base I/O     | `have`, `err`                                                        |
+| `encoding` | Base64 & cryptographic digests      | `encode_b64`, `decode_b64`, `hash_value`                             |
+| `archive`  | Gzip streams & tar archiving        | `compress_gzip`, `decompress_gzip`, `archive_dir`, `extract_archive` |
+| `storage`  | Ephemeral workspaces & cleanup      | `mktemp_dir`, `store_file`, `remove_file`                            |
+| `exec`     | Shell & binary invocation           | `execute_source`, `execute_binary`                                   |
+| `network`  | HTTP transfer, TCP probing & subnet | `fetch_url`, `probe_tcp`, `get_local_subnet`                         |
+| `system`   | Identity, processes & sockets       | `get_current_user`, `list_processes`, `list_sockets`                 |
+| `fs`       | Safe traversal & permissions        | `run_safe_find`, `list_perms`, `format_perms`                        |
+| `format`   | Column alignment & headers          | `column` (polyfill), `label`                                         |
 
 ## Usage
 
@@ -61,9 +61,23 @@ shell-core help fetch_url      # Show usage and description for a function (shor
 shell-core search gzip         # Search symbol names and descriptions
 ```
 
-### Examples
+## Examples
 
-#### Identity & Safe Filesystem Inspection
+### Examples Directory
+
+| Module     | Runnable Examples                                                                                                                                                                                                                      |
+| :--------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `core`     | [`have.sh`](examples/core/have.sh), [`err.sh`](examples/core/err.sh)                                                                                                                                                                   |
+| `encoding` | [`encode_b64.sh`](examples/encoding/encode_b64.sh), [`decode_b64.sh`](examples/encoding/decode_b64.sh), [`hash_value.sh`](examples/encoding/hash_value.sh)                                                                             |
+| `archive`  | [`compress_gzip.sh`](examples/archive/compress_gzip.sh), [`decompress_gzip.sh`](examples/archive/decompress_gzip.sh), [`archive_dir.sh`](examples/archive/archive_dir.sh), [`extract_archive.sh`](examples/archive/extract_archive.sh) |
+| `storage`  | [`mktemp_dir.sh`](examples/storage/mktemp_dir.sh), [`store_file.sh`](examples/storage/store_file.sh), [`remove_file.sh`](examples/storage/remove_file.sh)                                                                              |
+| `exec`     | [`execute_source.sh`](examples/exec/execute_source.sh), [`execute_binary.sh`](examples/exec/execute_binary.sh)                                                                                                                         |
+| `network`  | [`fetch_url.sh`](examples/network/fetch_url.sh), [`probe_tcp.sh`](examples/network/probe_tcp.sh), [`get_local_subnet.sh`](examples/network/get_local_subnet.sh)                                                                        |
+| `system`   | [`get_current_user.sh`](examples/system/get_current_user.sh), [`list_processes.sh`](examples/system/list_processes.sh), [`list_sockets.sh`](examples/system/list_sockets.sh)                                                           |
+| `fs`       | [`run_safe_find.sh`](examples/fs/run_safe_find.sh), [`list_perms.sh`](examples/fs/list_perms.sh), [`format_perms.sh`](examples/fs/format_perms.sh)                                                                                     |
+| `format`   | [`column.sh`](examples/format/column.sh), [`label.sh`](examples/format/label.sh)                                                                                                                                                       |
+
+### Identity & Safe Filesystem Inspection
 
 ```bash
 # Resolve the current effective user even without coreutils or /etc/passwd entries
@@ -77,7 +91,7 @@ run_safe_find /etc -name '*.conf' \
     | label "Config Files"
 ```
 
-#### Encoding & Cryptographic Hashing
+### Encoding & Cryptographic Hashing
 
 ```bash
 # Accepts either a positional argument or piped stdin
@@ -89,7 +103,7 @@ hash_value -a sha256 "hello world"
 printf 'hello world' | hash_value -a md5
 ```
 
-#### Networking & Reachability Probing
+### Networking & Reachability Probing
 
 ```bash
 # Fetch remote content with custom headers and timeout (supports repeated -H flags)
@@ -105,7 +119,7 @@ if probe_tcp 127.0.0.1 8080 2; then
 fi
 ```
 
-#### Ephemeral Workspaces & Streaming Archives
+### Ephemeral Workspaces & Streaming Archives
 
 ```bash
 # Create an isolated 0700 workspace, stream-archive a directory into it, and clean up safely
